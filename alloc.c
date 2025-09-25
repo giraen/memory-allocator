@@ -1,38 +1,76 @@
 #include "alloc.h"
 
-static mem_block *curr_mem_addr = NULL;
+int mem_blocks_count;
+header_mem *starting_header = NULL;
 
-mem_block *init(size_t size) {
-    // ask for memory with the size of struct for creating a linked list
-    void *ptr = sbrk(sizeof(mem_block) + size);
-    mem_block *block = ptr;
-    block->size = size;
+// initialize memory block (header + free memory)
+void *init(int req_size) {
+    void *ptr = sbrk(HEADER_SIZE + req_size);
+    header_mem *header_ptr = ptr; 
+    header_ptr->is_free = false;
+    header_ptr->mem_size = req_size;
+    header_ptr->next = NULL;
+    return (header_ptr+1);
+}
 
-    if (curr_mem_addr != NULL) {
-        block->prev = curr_mem_addr;
-        curr_mem_addr->next = block;
-    } else {
-        block->prev = NULL;
+// return the pointer to the requested size of memory
+void *mem_alloc(int req_size) {
+    if (req_size <= 0) {
+        return NULL;
     }
-    block->next = NULL;
-    
-    return block;
+
+    // get the ptr to the memory (skipped header)
+    void *req_memory_ptr = init(req_size);
+
+    if ((mem_blocks_count == 0) && (starting_header == NULL)) {
+        starting_header = ((header_mem *)req_memory_ptr)-1;
+    } else {
+        header_mem *next_block_ptr = starting_header->next;
+        while (next_block_ptr->next != NULL) {
+            next_block_ptr = next_block_ptr->next;
+        }
+
+        next_block_ptr->next = ((header_mem *)req_memory_ptr)-1;
+    }
+
+    ++mem_blocks_count;
+    return req_memory_ptr;
 }
 
-void *memalloc(size_t size) {
-    mem_block *mem_ptr = init(size);
-    curr_mem_addr = mem_ptr;
-    printf("ALLOC: %p - %p", mem_ptr, (mem_ptr + sizeof(*mem_ptr) + mem_ptr->size));
-    printf("ALLOC: header size: %ld\n", sizeof(*mem_ptr));
-    printf("ALLOC: allocated size: %ld\n", mem_ptr->size);
-    printf("ALLOC: Addr payload at: %p\n", (mem_ptr + 1));
-    return (void *)(mem_ptr + 1);
+// free the pointer to the memory
+void free_mem(void *ptr) {
+    if (!ptr) {
+        return;
+    }
+    header_mem *mem_ptr = ((header_mem *)ptr)-1;
+    mem_ptr->is_free = true;
+
+    // if the memory block is the last
+    // then remove the next ptr before the memory block
+    header_mem *next_block = starting_header->next;
+    for (int curr = 0; curr < mem_blocks_count; ++curr) {
+        if (next_block->next == mem_ptr) {
+            next_block->next = NULL;
+            --mem_blocks_count;
+            break;
+        } else {
+            next_block = next_block->next;
+        }
+    }
 }
 
-void *memrealloc(void *memptr, size_t size) {
+int main() {
+    void *p1 = mem_alloc(32);
+    void *p2 = mem_alloc(64);
+    void *p3 = mem_alloc(128);
 
-}
+    printf("Allocated 3 blocks\n");
 
-void memfree(void *memptr) {
+    free_mem(p2);   // free middle block
+    free_mem(p1);   // free first block
+    free_mem(p3);   // free last block
 
+    printf("Freed all blocks\n\n");
+
+    return 0;
 }

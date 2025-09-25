@@ -1,18 +1,17 @@
-#ifndef ALLOC_H
-#define ALLOC_H
-#define HEAP_SIZE 1024
 #include <stddef.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdbool.h>
+#include <math.h>
 
-typedef struct mem_block {
-    size_t size;
-    struct mem_block *prev;
-    struct mem_block *next;
-} mem_block;
+#ifndef ALLOC_H
+#define ALLOC_H
+#define HEADER_SIZE sizeof(header_mem)
 
-mem_block *init(size_t size);
-void *memalloc(size_t size);
-void memfree(void *memptr);
+typedef struct header_mem {
+    bool is_free;
+    size_t mem_size;
+    struct header_mem *next;
+} header_mem;
 
 #endif
