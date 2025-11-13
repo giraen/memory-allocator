@@ -24,4 +24,10 @@ struct Pool {
     ArrayStart* array_starts;
 };
 
+Pool* pool_new(size_t pool_sz);
+void* pool_alloc(Pool* pool);
+bool pool_expand (Pool* pool, size_t extra_sz);
+void free_pool (Pool* pool, void* used_mem_ptr);
+void pool_destroy (Pool* pool);
+
 #endif
