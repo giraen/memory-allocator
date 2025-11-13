@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdlib.h>
+#include <stdbool.h>
 
 #ifndef ALLOC_H
 #define ALLOC_H
@@ -11,10 +12,16 @@ union Chunk {
     char arr[CHUNK_SZ];
 };
 
+typedef struct ArrayStart ArrayStart;
+struct ArrayStart {
+    Chunk* arr;
+    ArrayStart* next;
+};
+
 typedef struct Pool Pool;
 struct Pool {
     Chunk* free_chunk;
-    Chunk* chunk_arr;
+    ArrayStart* array_starts;
 };
 
 #endif

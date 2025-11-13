@@ -8,16 +8,31 @@ Pool* pool_new(size_t pool_sz) {
         return NULL;
     }
 
-    // Initialize the address to both chunk_arr and free_chunk
-    // since they are initially free by default
-    pool->chunk_arr = pool->free_chunk = malloc(pool_sz * sizeof(Chunk));
+    Chunk* arr = pool->free_chunk = malloc(pool_sz * sizeof(Chunk));
 
-    // Allocate the chunks linked list based on the pool size
-    for (size_t i = 0; i < pool_sz - 1; i++) {
-        pool->chunk_arr[i].next = &pool->chunk_arr[i + 1];
+    // If allocation for the chunk arr failed, then free the pool addr
+    // and return null
+    if (arr == NULL) {
+        free(pool);
+        return NULL;
     }
-    // Reassign the last pointer to the next chunk as null
-    pool->chunk_arr[pool_sz - 1].next = NULL;
+
+    // Create linked list of free chunks
+    for (size_t i = 0; i < pool_sz - 1; i++) {
+        arr[i].next = &arr[i + 1];
+    }
+    // Reassign the pointer of the last chunk as null
+    arr[pool_sz - 1].next = NULL;
+
+    pool->array_starts = malloc(sizeof(ArrayStart));
+    if (pool->array_starts == NULL) {
+        free(arr);
+        free(pool);
+        return NULL;
+    }
+
+    pool->array_starts->next = NULL;
+    pool->array_starts->arr = arr;
 
     return pool;
 }
@@ -32,6 +47,34 @@ void* pool_alloc(Pool* pool) {
     Chunk* result = pool->free_chunk;
     pool->free_chunk = pool->free_chunk->next;
     return result;
+}
+
+bool pool_expand (Pool* pool, size_t extra_sz) {
+    if (pool == NULL || extra_sz == 0) {
+        return false;
+    }
+
+    Chunk* extra_arr = malloc(extra_sz * sizeof(Chunk));
+    if (extra_arr == NULL) {
+        return false;
+    }
+
+    for (size_t i = 0; i < extra_sz - 1; i++) {
+        extra_arr[i].next = &extra_arr[i + 1];
+    }
+    extra_arr[extra_sz - 1].next = pool->free_chunk;
+
+    ArrayStart* array_start = malloc(sizeof(ArrayStart));
+    if (pool->array_starts == NULL) {
+        free(extra_arr);
+        return false;
+    }
+
+    array_start->arr = extra_arr;
+    array_start->next = pool->array_starts;
+    pool->array_starts = array_start;
+
+    return true;
 }
 
 void free_pool (Pool* pool, void* used_mem_ptr) {
@@ -53,8 +96,12 @@ void pool_destroy (Pool* pool) {
         return;
     }
 
-    // Free the pointer to the first free chunk
-    // then free the pointer to the pool
-    free(pool->free_chunk);
+    ArrayStart* array_start = pool->array_starts;
+    while (array_start != NULL) {
+        ArrayStart* next = array_start->next;
+        free(array_start->arr);
+        free(array_start);
+        array_start = next;
+    }
     free(pool);
 }
