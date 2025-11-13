@@ -1,76 +1,60 @@
 #include "alloc.h"
 
-int mem_blocks_count;
-header_mem *starting_header = NULL;
-
-// initialize memory block (header + free memory)
-void *init(int req_size) {
-    void *ptr = sbrk(HEADER_SIZE + req_size);
-    header_mem *header_ptr = ptr; 
-    header_ptr->is_free = false;
-    header_ptr->mem_size = req_size;
-    header_ptr->next = NULL;
-    return (header_ptr+1);
-}
-
-// return the pointer to the requested size of memory
-void *mem_alloc(int req_size) {
-    if (req_size <= 0) {
+Pool* pool_new(size_t pool_sz) {
+    Pool* pool = malloc(sizeof(Pool));
+    
+    // Guard in case we got no size
+    if (pool == NULL) {
         return NULL;
     }
 
-    // get the ptr to the memory (skipped header)
-    void *req_memory_ptr = init(req_size);
+    // Initialize the address to both chunk_arr and free_chunk
+    // since they are initially free by default
+    pool->chunk_arr = pool->free_chunk = malloc(pool_sz * sizeof(Chunk));
 
-    if ((mem_blocks_count == 0) && (starting_header == NULL)) {
-        starting_header = ((header_mem *)req_memory_ptr)-1;
-    } else {
-        header_mem *next_block_ptr = starting_header->next;
-        while (next_block_ptr->next != NULL) {
-            next_block_ptr = next_block_ptr->next;
-        }
-
-        next_block_ptr->next = ((header_mem *)req_memory_ptr)-1;
+    // Allocate the chunks linked list based on the pool size
+    for (size_t i = 0; i < pool_sz - 1; i++) {
+        pool->chunk_arr[i].next = &pool->chunk_arr[i + 1];
     }
+    // Reassign the last pointer to the next chunk as null
+    pool->chunk_arr[pool_sz - 1].next = NULL;
 
-    ++mem_blocks_count;
-    return req_memory_ptr;
+    return pool;
 }
 
-// free the pointer to the memory
-void free_mem(void *ptr) {
-    if (!ptr) {
+void* pool_alloc(Pool* pool) {
+    if (pool == NULL || pool->free_chunk == NULL) {
+        return NULL;
+    }
+
+    // Get a pointer to the start of the free chunks linked list
+    // then re-point that pointer of free chunk to the next one
+    Chunk* result = pool->free_chunk;
+    pool->free_chunk = pool->free_chunk->next;
+    return result;
+}
+
+void free_pool (Pool* pool, void* used_mem_ptr) {
+    if (pool == NULL || used_mem_ptr == NULL) {
         return;
     }
-    header_mem *mem_ptr = ((header_mem *)ptr)-1;
-    mem_ptr->is_free = true;
 
-    // if the memory block is the last
-    // then remove the next ptr before the memory block
-    header_mem *next_block = starting_header->next;
-    for (int curr = 0; curr < mem_blocks_count; ++curr) {
-        if (next_block->next == mem_ptr) {
-            next_block->next = NULL;
-            --mem_blocks_count;
-            break;
-        } else {
-            next_block = next_block->next;
-        }
-    }
+    // The used_mem_ptr is the user wants to be freed
+    // Then, reassign its ->next to the first element of free chunks linked list
+    // Then the pool's starting free chunk should be pointing to the address of freed_mem
+    // since it is now the first element of free chunks
+    Chunk* freed_mem = used_mem_ptr;
+    freed_mem->next = pool->free_chunk;
+    pool->free_chunk = freed_mem;
 }
 
-int main() {
-    void *p1 = mem_alloc(32);
-    void *p2 = mem_alloc(64);
-    void *p3 = mem_alloc(128);
+void pool_destroy (Pool* pool) {
+    if (pool == NULL) {
+        return;
+    }
 
-    printf("Allocated 3 blocks\n");
-
-    free_mem(p2);   // free middle block
-    free_mem(p1);   // free first block
-    free_mem(p3);   // free last block
-
-    printf("Freed all blocks\n\n");
-
-    return 0;
+    // Free the pointer to the first free chunk
+    // then free the pointer to the pool
+    free(pool->free_chunk);
+    free(pool);
 }

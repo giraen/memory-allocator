@@ -1,17 +1,20 @@
 #include <stddef.h>
-#include <unistd.h>
-#include <stdio.h>
-#include <stdbool.h>
-#include <math.h>
+#include <stdlib.h>
 
 #ifndef ALLOC_H
 #define ALLOC_H
-#define HEADER_SIZE sizeof(header_mem)
+#define CHUNK_SZ 64
 
-typedef struct header_mem {
-    bool is_free;
-    size_t mem_size;
-    struct header_mem *next;
-} header_mem;
+typedef union Chunk Chunk;
+union Chunk {
+    Chunk* next;
+    char arr[CHUNK_SZ];
+};
+
+typedef struct Pool Pool;
+struct Pool {
+    Chunk* free_chunk;
+    Chunk* chunk_arr;
+};
 
 #endif
